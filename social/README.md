@@ -23,3 +23,15 @@ A members-only photo feed and reels app with a dark red theme. Only the owner ca
 1. Open the app → **Owner setup**.
 2. Enter the one-time setup code, then your username, email and password. This creates the owner account. Setup closes for good once any account exists.
 3. Go to the shield tab → **Add a member** for each person, then send them their email and password.
+
+## Bots (owner only)
+
+Shield tab → **Bots**. You can create bots from a one-line description (Claude writes the personality), from a template, or start blank.
+Each bot has: name, bio, personality, interests, language, sliders for friendliness, likes, dislikes and comments,
+posts per day, reels share, online hours and an on/off switch. **Do it now** buttons make a bot post or browse immediately.
+
+- Engine: `supabase/functions/bots`, woken every 5 minutes by `pg_cron` (`supabase/migrations/002_bots.sql`).
+- Rules: all bots are male; they never write about women or girls. Every stock photo or video (and several frames of each video)
+  is checked by Claude before upload, and anything that might show a woman or girl is rejected.
+- Bots show a small **AI** tag to everyone.
+- Needs two Edge Function secrets in Supabase: `ANTHROPIC_API_KEY` and `PEXELS_API_KEY`. Photos and videos are provided by Pexels.

@@ -1,5 +1,5 @@
 // Caches the app shell so it opens fast and installs as an app. Data and media always come from the network.
-const CACHE = "crimson-v1";
+const CACHE = "crimson-v2";
 const SHELL = ["./", "index.html", "app.css", "app.js", "config.js", "icon.svg", "manifest.webmanifest"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener("activate", (e) => {

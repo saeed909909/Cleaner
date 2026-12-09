@@ -47,6 +47,7 @@ const P = {
   grid: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>',
   back: '<path d="M15 18l-6-6 6-6"/>',
   out: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
+  bot: '<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 8V4M9 13h.01M15 13h.01M9 17h6"/><circle cx="12" cy="3.5" r="1"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   camera: '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
 };
@@ -64,6 +65,8 @@ async function sign(paths) {
 }
 const url = (p) => (p ? urlCache.get(p)?.url || "" : "");
 
+const aiTag = (p) => (p?.is_bot ? '<span class="ai-tag" title="AI member">AI</span>' : "");
+
 function avatar(profile, cls = "") {
   const u = url(profile?.avatar_path);
   if (u) return `<img class="avatar ${cls}" src="${esc(u)}" alt="">`;
@@ -71,8 +74,8 @@ function avatar(profile, cls = "") {
 }
 
 // ---------- function call helper ----------
-async function adminCall(body) {
-  const { data, error } = await sb.functions.invoke("admin-users", { body });
+async function adminCall(body, fn = "admin-users") {
+  const { data, error } = await sb.functions.invoke(fn, { body });
   if (error) {
     let msg = error.message;
     try { msg = (await error.context.json()).error || msg; } catch {}
@@ -203,7 +206,7 @@ function shell(title, body, { brand = false, right = "", back = false } = {}) {
     <a href="#/" class="${on("")}" aria-label="Home">${ico("home", r === "")}</a>
     <a href="#/reels" class="${on("reels")}" aria-label="Reels">${ico("reels")}</a>
     <a href="#/new" class="${on("new")}" aria-label="New post">${ico("plus")}</a>
-    ${me.is_admin ? `<a href="#/admin" class="${on("admin")}" aria-label="Members">${ico("shield")}</a>` : ""}
+    ${me.is_admin ? `<a href="#/admin" class="${on("admin") || on("bots")}" aria-label="Members and bots">${ico("shield")}</a>` : ""}
     <a href="#/u/${esc(me.username)}" class="${r === "u" && location.hash.split("/")[2] === me.username ? "on" : ""}" aria-label="Profile">${avatar(me)}</a>
   </nav>`;
   return qs("#view");
@@ -226,7 +229,7 @@ function postCard(p) {
   <article class="post" data-post="${p.id}">
     <div class="post-head">
       <a href="#/u/${esc(p.username)}" class="ring">${avatar(p)}</a>
-      <div class="who"><a href="#/u/${esc(p.username)}" class="name">${esc(p.username)}</a>
+      <div class="who"><a href="#/u/${esc(p.username)}" class="name">${esc(p.username)}</a>${aiTag(p)}
         <div class="when">${p.kind === "reel" ? "Reel · " : ""}${ago(p.created_at)}</div></div>
       <button class="icon-btn" data-act="menu" data-id="${p.id}" aria-label="More">${ico("more")}</button>
     </div>
@@ -249,7 +252,7 @@ function reelHTML(p) {
     <div class="side" data-actions="${p.id}" data-variant="reel">${actionsHTML(p)}
       <button class="act" data-act="menu" data-id="${p.id}" aria-label="More">${ico("more")}</button></div>
     <div class="info">
-      <a class="who" href="#/u/${esc(p.username)}">${avatar(p)}${esc(p.username)}</a>
+      <a class="who" href="#/u/${esc(p.username)}">${avatar(p)}${esc(p.username)}${aiTag(p)}</a>
       ${p.caption ? `<div class="cap">${esc(p.caption)}</div>` : ""}
     </div>
   </section>`;
@@ -344,12 +347,12 @@ async function openComments(postId) {
   const row = (c) => `
     <div class="comment" data-cid="${c.id}">
       <a href="#/u/${esc(c.profiles.username)}">${avatar(c.profiles)}</a>
-      <div class="txt"><b>${esc(c.profiles.username)}</b>${esc(c.body)}
+      <div class="txt"><b>${esc(c.profiles.username)}${aiTag(c.profiles)}</b>${esc(c.body)}
         <div class="meta">${ago(c.created_at)}${canDelete(c) ? `<button data-del="${c.id}">Delete</button>` : ""}</div></div>
     </div>`;
 
   const { data, error } = await sb.from("comments")
-    .select("id, body, created_at, user_id, profiles(username, display_name, avatar_path)")
+    .select("id, body, created_at, user_id, profiles(username, display_name, avatar_path, is_bot)")
     .eq("post_id", postId).order("created_at");
   if (error) { body.innerHTML = `<div class="empty">Couldn't load comments.</div>`; return; }
   await sign(data.map((c) => c.profiles?.avatar_path));
@@ -365,7 +368,7 @@ async function openComments(postId) {
     send.disabled = true;
     const { data: c, error } = await sb.from("comments")
       .insert({ post_id: postId, user_id: me.id, body: text })
-      .select("id, body, created_at, user_id, profiles(username, display_name, avatar_path)").single();
+      .select("id, body, created_at, user_id, profiles(username, display_name, avatar_path, is_bot)").single();
     if (error) { toast("Couldn't post comment."); send.disabled = false; return; }
     input.value = "";
     data.push(c); render(data); body.scrollTop = body.scrollHeight;
@@ -594,7 +597,7 @@ async function renderProfile(username) {
         <div><b>${fmt(likes)}</b><span>Likes</span></div>
       </div>
     </div>
-    <div class="profile-bio"><b>${esc(prof.display_name || prof.username)}${prof.is_admin ? '<span class="admin-tag">OWNER</span>' : ""}</b>${esc(prof.bio || "")}</div>
+    <div class="profile-bio"><b>${esc(prof.display_name || prof.username)}${prof.is_admin ? '<span class="admin-tag">OWNER</span>' : ""}${aiTag(prof)}</b>${esc(prof.bio || "")}</div>
     ${isMe ? `<div class="profile-actions"><button class="btn" id="edit">Edit profile</button>${me.is_admin ? `<a class="btn" href="#/admin">Members</a>` : ""}</div>` : ""}
     <div class="tabs"><button data-tab="all" class="on" aria-label="All">${ico("grid")}</button><button data-tab="reel" aria-label="Reels">${ico("reels")}</button></div>
     <div class="grid" id="grid"></div>`;
@@ -654,6 +657,7 @@ async function renderAdmin() {
   document.body.classList.remove("reels-mode");
   if (!me.is_admin) { location.hash = "#/"; return; }
   const view = shell("Members", `<div class="pad">
+    <div class="seg"><button type="button" class="on">${ico("user")} Members</button><button type="button" onclick="location.hash='#/bots'">${ico("bot")} Bots</button></div>
     <form class="card" id="add">
       <h2>Add a member</h2>
       <p class="hint">Only you can add people. Give them the email and password you set here.</p>
@@ -668,7 +672,7 @@ async function renderAdmin() {
 
   const list = qs("#list", view);
   const load = async () => {
-    const { data: rows } = await sb.from("profiles").select("*").order("created_at");
+    const { data: rows } = await sb.from("profiles").select("*").eq("is_bot", false).order("created_at");
     const data = rows || [];
     await sign(data.map((p) => p.avatar_path));
     list.innerHTML = data.map((p) => `
@@ -701,6 +705,270 @@ async function renderAdmin() {
   };
 }
 
+// ---------- bot studio (owner only) ----------
+const botCall = (body) => adminCall(body, "bots");
+let pendingDraft = null; // a template or Claude draft waiting to be edited in the new-bot form
+
+const BOT_TEMPLATES = [
+  { label: "🏎️ Car guy", name: "Ahmed", username: "ahmed_drives", bio: "Engines, open roads and strong coffee ☕🏎️",
+    persona: "Ahmed is a friendly 30-year-old mechanic who restores classic cars on weekends. He's upbeat and encouraging, loves giving engine tips and sharing road-trip stories. Short, warm comments, the odd car emoji.",
+    interests: ["cars", "engines", "road trips", "motorsport"], friendliness: 85, like_bias: 70, dislike_bias: 10, chattiness: 55, posts_per_day: 2, reel_share: 40, active_from: 16, active_to: 1 },
+  { label: "🔬 Science + cars", name: "Khaled", username: "khaled.lab", bio: "Physics nerd. Car guy. Asking why about everything 🔬",
+    persona: "Khaled is an engineering student who connects everything back to physics, from aerodynamics to rocket engines. Curious and a little nerdy, he asks questions in comments and drops quick fun facts. Polite but picky about bad science.",
+    interests: ["science", "space", "physics", "cars", "engineering"], friendliness: 70, like_bias: 55, dislike_bias: 25, chattiness: 60, posts_per_day: 1.5, reel_share: 30, active_from: 18, active_to: 2 },
+  { label: "🏛️ History buff", name: "Freddy", username: "freddy_history", bio: "Documentaries, old maps and ancient ruins 🏛️",
+    persona: "Freddy is a calm, thoughtful retired teacher who watches documentaries every night. He loves castles, ruins and old maps, and likes to add a short historical fact to his comments. Rarely negative, never in a hurry.",
+    interests: ["history", "documentaries", "ancient ruins", "castles", "museums"], friendliness: 80, like_bias: 60, dislike_bias: 8, chattiness: 45, posts_per_day: 1, reel_share: 25, active_from: 8, active_to: 22 },
+  { label: "⚽ Football fan", name: "Yousef", username: "yousef_goal", bio: "Matchday every day ⚽🔥",
+    persona: "Yousef is a loud, passionate football fan who reacts to everything with energy. Lots of exclamation marks and banter, quick to hype up good posts and quick to roast boring ones (always playfully).",
+    interests: ["football", "stadiums", "sports", "fitness"], friendliness: 65, like_bias: 65, dislike_bias: 35, chattiness: 75, posts_per_day: 3, reel_share: 50, active_from: 15, active_to: 1 },
+  { label: "🍔 Foodie", name: "Majed", username: "majed_eats", bio: "Will travel for a good burger 🍔",
+    persona: "Majed is a cheerful food lover who reviews street food and grills at home. He writes like he's talking to friends, rates things out of 10, and always asks where a dish is from.",
+    interests: ["food", "street food", "coffee", "grilling", "desserts"], friendliness: 90, like_bias: 75, dislike_bias: 10, chattiness: 55, posts_per_day: 2, reel_share: 35, active_from: 12, active_to: 0 },
+  { label: "🧭 Traveler", name: "Faisal", username: "faisal_roams", bio: "Deserts, mountains, airports ✈️",
+    persona: "Faisal is a laid-back traveler and amateur photographer. He posts landscapes, comments on light and composition, and shares short travel tips. Chill and positive.",
+    interests: ["travel", "mountains", "desert", "photography", "architecture"], friendliness: 80, like_bias: 60, dislike_bias: 12, chattiness: 40, posts_per_day: 1.5, reel_share: 30, active_from: 9, active_to: 23 },
+  { label: "🎮 Gamer", name: "Sami", username: "sami_plays", bio: "GG only 🎮",
+    persona: "Sami is a sarcastic but good-natured gamer and tech fan. Short comments, gaming slang, honest opinions. Loves setups, consoles and fast cars in games.",
+    interests: ["gaming", "tech", "gadgets", "esports"], friendliness: 55, like_bias: 50, dislike_bias: 30, chattiness: 50, posts_per_day: 2, reel_share: 45, active_from: 17, active_to: 3 },
+  { label: "⭐ Rally legend (fictional)", name: "Rami Haddad", username: "rami.thefalcon", bio: "3x desert rally champion. Dust is my perfume 🏁",
+    persona: "Rami 'The Falcon' Haddad is a fictional celebrity rally driver with a big personality. Confident, funny, generous with praise for fans, and he loves telling stories from his races. Writes like a star who still stays humble.",
+    interests: ["rally", "motorsport", "desert", "cars", "racing"], friendliness: 80, like_bias: 55, dislike_bias: 15, chattiness: 45, posts_per_day: 1.5, reel_share: 60, active_from: 10, active_to: 23 },
+  { label: "⭐ TV astronomer (fictional)", name: "Dr. Omar Nasser", username: "dr.omar.stars", bio: "Host of 'Beyond the Sky'. Look up tonight 🔭",
+    persona: "Dr. Omar Nasser is a fictional TV astronomer and science presenter. Warm, inspiring and clear; he explains space in one simple sentence and loves encouraging curiosity.",
+    interests: ["space", "astronomy", "science", "documentaries"], friendliness: 90, like_bias: 60, dislike_bias: 10, chattiness: 50, posts_per_day: 1, reel_share: 40, active_from: 19, active_to: 2 },
+  { label: "⭐ Celebrity chef (fictional)", name: "Chef Karim", username: "chef.karim", bio: "Fire, salt, patience 🔥🧂",
+    persona: "Chef Karim is a fictional celebrity chef with his own cooking show. Passionate and dramatic about food, generous with tips, playfully strict about bad cooking.",
+    interests: ["cooking", "food", "grilling", "spices", "restaurants"], friendliness: 70, like_bias: 55, dislike_bias: 30, chattiness: 55, posts_per_day: 2, reel_share: 50, active_from: 11, active_to: 23 },
+];
+
+const hourOpts = (sel) => Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${+sel === h ? "selected" : ""}>${String(h).padStart(2, "0")}:00</option>`).join("");
+
+function studioTabs(active) {
+  return `<div class="seg">
+    <button type="button" class="${active === "members" ? "on" : ""}" onclick="location.hash='#/admin'">${ico("user")} Members</button>
+    <button type="button" class="${active === "bots" ? "on" : ""}" onclick="location.hash='#/bots'">${ico("bot")} Bots</button></div>`;
+}
+
+async function renderBots(arg) {
+  document.body.classList.remove("reels-mode");
+  if (!me.is_admin) { location.hash = "#/"; return; }
+  if (arg) return renderBotEditor(arg === "new" ? null : arg);
+
+  const view = shell("Bots", `<div class="pad">
+    ${studioTabs("bots")}
+    <div class="card">
+      <h2>Create bots</h2>
+      <p class="hint">Describe them in your own words. Claude writes each personality, and you can edit everything before saving. All bots are male.</p>
+      <textarea class="field" id="desc" placeholder="e.g. Ahmed, loves cars, nice guy who writes in Arabic&#10;or: 5 football fans from different cities"></textarea>
+      <div class="row">
+        <select class="field" id="count" style="width:auto;margin:0">${[1, 2, 3, 5, 10].map((n) => `<option value="${n}">${n} bot${n > 1 ? "s" : ""}</option>`).join("")}</select>
+        <button class="btn primary" id="gen" style="flex:1">Generate</button>
+      </div>
+      <div class="err" id="gen-err"></div>
+      <div id="drafts"></div>
+      <p class="hint" style="margin:6px 0 8px">Or start from a template:</p>
+      <div class="chips">${BOT_TEMPLATES.map((t, i) => `<button class="chip" data-tpl="${i}">${esc(t.label)}</button>`).join("")}
+        <button class="chip" data-tpl="blank">＋ Blank</button></div>
+    </div>
+    <div class="card"><h2>Your bots</h2><div id="list"><div class="loader"><div class="spin"></div></div></div></div>
+    <div class="card" id="engine"><h2>Bot engine</h2><div class="loader"><div class="spin"></div></div></div>
+  </div>`);
+
+  // templates
+  qsa("[data-tpl]", view).forEach((b) => (b.onclick = () => {
+    const t = b.dataset.tpl === "blank" ? {} : BOT_TEMPLATES[+b.dataset.tpl];
+    pendingDraft = { ...t }; delete pendingDraft.label;
+    location.hash = "#/bots/new";
+  }));
+
+  // Claude drafts
+  const drafts = qs("#drafts", view);
+  let drafted = [];
+  const drawDrafts = () => {
+    drafts.innerHTML = drafted.length ? drafted.map((d, i) => `
+      <div class="draft" data-i="${i}">
+        <div><b>${esc(d.name)}</b> <span class="muted">@${esc(d.username)}</span></div>
+        <div class="muted small">${esc(d.bio || "")}</div>
+        <div class="chips small">${(d.interests || []).map((x) => `<span class="chip static">${esc(x)}</span>`).join("")}</div>
+        <div class="row"><button class="btn" data-edit="${i}">Edit</button><button class="btn primary" data-make="${i}">Create</button></div>
+      </div>`).join("") + (drafted.length > 1 ? `<button class="btn primary block" id="make-all">Create all ${drafted.length}</button>` : "") : "";
+  };
+  const create = async (d, btn) => {
+    btn.disabled = true; const old = btn.textContent; btn.textContent = "Creating…";
+    try { await botCall({ action: "create", bot: d }); return true; }
+    catch (ex) { toast(`@${d.username}: ${ex.message}`); btn.disabled = false; btn.textContent = old; return false; }
+  };
+  drafts.onclick = async (e) => {
+    const ed = e.target.closest("[data-edit]"), mk = e.target.closest("[data-make]");
+    if (ed) { pendingDraft = drafted[+ed.dataset.edit]; location.hash = "#/bots/new"; return; }
+    if (mk) {
+      const i = +mk.dataset.make;
+      if (await create(drafted[i], mk)) { toast(`@${drafted[i].username} is live`); drafted.splice(i, 1); drawDrafts(); loadList(); }
+      return;
+    }
+    if (e.target.id === "make-all") {
+      const btn = e.target;
+      for (const d of [...drafted]) {
+        btn.textContent = `Creating @${d.username}…`; btn.disabled = true;
+        try { await botCall({ action: "create", bot: d }); drafted = drafted.filter((x) => x !== d); }
+        catch (ex) { toast(`@${d.username}: ${ex.message}`); }
+      }
+      drawDrafts(); loadList();
+    }
+  };
+  qs("#gen", view).onclick = async (e) => {
+    const prompt = qs("#desc", view).value.trim(), err = qs("#gen-err", view);
+    if (!prompt) { err.textContent = "Describe the bot(s) first."; return; }
+    const btn = e.target; btn.disabled = true; btn.textContent = "Thinking…"; err.textContent = "";
+    try { drafted = (await botCall({ action: "draft", prompt, count: +qs("#count", view).value })).bots || []; drawDrafts(); }
+    catch (ex) { err.textContent = ex.message; }
+    finally { btn.disabled = false; btn.textContent = "Generate"; }
+  };
+
+  // list
+  const list = qs("#list", view);
+  const loadList = async () => {
+    const { data } = await sb.from("bots").select("*, profiles!inner(username, display_name, avatar_path, is_bot)").order("created_at");
+    const bots = data || [];
+    await sign(bots.map((b) => b.profiles.avatar_path));
+    list.innerHTML = bots.length ? bots.map((b) => `
+      <a class="member" href="#/bots/${b.id}">
+        ${avatar(b.profiles)}
+        <div class="who"><b>${esc(b.profiles.display_name || b.profiles.username)}</b> <span class="muted">@${esc(b.profiles.username)}</span>
+          <small>${esc(b.interests.slice(0, 4).join(" · "))} · ${+b.posts_per_day}/day</small></div>
+        <span class="dot ${b.enabled ? "on" : ""}" title="${b.enabled ? "Active" : "Off"}"></span>
+      </a>`).join("") : `<div class="empty" style="padding:20px">No bots yet. Generate one above or pick a template.</div>`;
+  };
+  loadList();
+
+  // engine settings
+  const eng = qs("#engine", view);
+  const drawEngine = (st) => {
+    eng.innerHTML = `<h2>Bot engine</h2>
+      <p class="hint">Bots wake up every 5 minutes, at random, during their active hours. Photos and videos come from Pexels and are screened before posting.</p>
+      <label class="lbl">Brain (Claude model)</label>
+      <select class="field" id="model">${st.models.map((m) => `<option value="${m}" ${m === st.model ? "selected" : ""}>${{
+        "claude-opus-5-5": "Claude Opus 5.5 · best quality", "claude-sonnet-5-5": "Claude Sonnet 5.5 · balanced", "claude-haiku-5-5": "Claude Haiku 5.5 · cheapest" }[m] || m}</option>`).join("")}</select>
+      <label class="toggle"><input type="checkbox" id="paused" ${st.paused ? "checked" : ""}> Pause all bots</label>`;
+    qs("#model", eng).onchange = async (e) => { try { drawEngine(await botCall({ action: "settings", model: e.target.value })); toast("Saved"); } catch (ex) { toast(ex.message); } };
+    qs("#paused", eng).onchange = async (e) => { try { drawEngine(await botCall({ action: "settings", paused: e.target.checked })); toast(e.target.checked ? "All bots paused" : "Bots running"); } catch (ex) { toast(ex.message); } };
+  };
+  botCall({ action: "settings" }).then(drawEngine).catch((ex) => { eng.innerHTML = `<h2>Bot engine</h2><div class="err">${esc(ex.message)}</div>`; });
+}
+
+async function renderBotEditor(id) {
+  let bot = null, prof = {};
+  if (id) {
+    const { data } = await sb.from("bots").select("*, profiles!inner(username, display_name, bio, avatar_path, is_bot)").eq("id", id).maybeSingle();
+    if (!data) { location.hash = "#/bots"; return; }
+    bot = data; prof = data.profiles;
+    await sign([prof.avatar_path]);
+  }
+  const d = bot ? { ...bot, name: prof.display_name, bio: prof.bio, username: prof.username } : {
+    persona: "", interests: [], language: "English", friendliness: 70, like_bias: 60, dislike_bias: 15, chattiness: 40,
+    posts_per_day: 2, reel_share: 30, active_from: 9, active_to: 23, timezone: "Asia/Riyadh", enabled: true, ...(pendingDraft || {}),
+  };
+  pendingDraft = null;
+  const slider = (key, label, lo, hi) => `
+    <div class="slider"><div class="slider-top"><span>${label}</span><b id="v-${key}">${d[key]}</b></div>
+      <input type="range" min="0" max="100" name="${key}" value="${d[key]}">
+      <div class="slider-ends"><span>${lo}</span><span>${hi}</span></div></div>`;
+
+  const view = shell(bot ? prof.username : "New bot", `<div class="pad">
+    ${bot ? `<div class="bot-head">${avatar(prof, "lg")}<div><b>${esc(prof.display_name || prof.username)}</b>${aiTag(prof)}<br>
+      <a class="link" href="#/u/${esc(prof.username)}">View profile</a></div></div>` : ""}
+    <form id="bf">
+      <div class="card">
+        <h2>Identity</h2>
+        <label class="lbl">Name</label><input class="field" name="name" maxlength="60" required value="${esc(d.name || "")}">
+        ${bot ? "" : `<label class="lbl">Username</label><input class="field" name="username" autocapitalize="none" required value="${esc(d.username || "")}">`}
+        <label class="lbl">Bio</label><input class="field" name="bio" maxlength="300" value="${esc(d.bio || "")}">
+        <label class="lbl">Personality: who he is and how he talks</label>
+        <textarea class="field" name="persona" rows="5" required placeholder="e.g. A friendly mechanic who loves classic cars, writes short warm comments with car emojis…">${esc(d.persona || "")}</textarea>
+        <label class="lbl">Interests (comma separated)</label><input class="field" name="interests" value="${esc((d.interests || []).join(", "))}" placeholder="cars, engines, road trips">
+        <label class="lbl">Language</label>
+        <select class="field" name="language">${["English", "Arabic", "Arabic and English mix"].map((l) => `<option ${l === d.language ? "selected" : ""}>${l}</option>`).join("")}</select>
+      </div>
+      <div class="card">
+        <h2>Behaviour</h2>
+        ${slider("friendliness", "Friendliness", "Blunt", "Very warm")}
+        ${slider("like_bias", "Likes", "Picky", "Likes everything")}
+        ${slider("dislike_bias", "Dislikes", "Never", "Often")}
+        ${slider("chattiness", "Comments", "Quiet", "Talkative")}
+      </div>
+      <div class="card">
+        <h2>Uploads</h2>
+        <label class="lbl">Posts per day</label><input class="field" type="number" name="posts_per_day" min="0" max="48" step="0.5" value="${+d.posts_per_day}">
+        ${slider("reel_share", "Reels share (%)", "Photos only", "Reels only")}
+        <label class="lbl">Online hours</label>
+        <div class="row"><select class="field" name="active_from">${hourOpts(d.active_from)}</select><span>to</span><select class="field" name="active_to">${hourOpts(d.active_to % 24)}</select></div>
+        <label class="lbl">Time zone</label><input class="field" name="timezone" value="${esc(d.timezone || "Asia/Riyadh")}">
+        <label class="toggle"><input type="checkbox" name="enabled" ${d.enabled ? "checked" : ""}> Active</label>
+      </div>
+      <div class="err" id="bf-err"></div>
+      <button class="btn primary block" id="save">${bot ? "Save changes" : "Create bot"}</button>
+    </form>
+    ${bot ? `
+    <div class="card" style="margin-top:16px">
+      <h2>Do it now</h2>
+      <p class="hint">Make him act right away instead of waiting for his schedule.</p>
+      <div class="row wrap">
+        <button class="btn" data-run="image">${ico("image")} Post photo</button>
+        <button class="btn" data-run="reel">${ico("reels")} Post reel</button>
+        <button class="btn" data-run="engage">${ico("heart")} Browse &amp; react</button>
+      </div>
+    </div>
+    <div class="card"><h2>Activity</h2><div id="log"><div class="loader"><div class="spin"></div></div></div></div>
+    <button class="btn danger block" id="del">Delete bot</button>` : ""}
+  </div>`, { back: true });
+
+  qsa("input[type=range]", view).forEach((r) => (r.oninput = () => (qs(`#v-${r.name}`, view).textContent = r.value)));
+
+  qs("#bf", view).onsubmit = async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target), btn = qs("#save", view), err = qs("#bf-err", view);
+    const cfg = Object.fromEntries(f);
+    cfg.enabled = f.get("enabled") === "on";
+    cfg.interests = String(cfg.interests || "").split(",").map((s) => s.trim()).filter(Boolean);
+    if (+cfg.active_to === 0) cfg.active_to = 24;
+    if (!bot && d.avatar_query) cfg.avatar_query = d.avatar_query;
+    btn.disabled = true; btn.textContent = bot ? "Saving…" : "Creating… (finding a profile picture)"; err.textContent = "";
+    try {
+      if (bot) { await botCall({ action: "update", id: bot.id, bot: cfg }); toast("Saved"); }
+      else { const r = await botCall({ action: "create", bot: cfg }); toast(`@${cfg.username} is live`); location.hash = `#/bots/${r.id}`; return; }
+    } catch (ex) { err.textContent = ex.message; }
+    btn.disabled = false; btn.textContent = bot ? "Save changes" : "Create bot";
+  };
+  if (!bot) return;
+
+  const logBox = qs("#log", view);
+  const loadLog = async () => {
+    const { data } = await sb.from("bot_log").select("action, detail, created_at").eq("bot_id", bot.id).order("created_at", { ascending: false }).limit(40);
+    logBox.innerHTML = (data || []).length ? data.map((l) => `
+      <div class="log ${l.action === "error" ? "bad" : ""}"><span class="log-act">${esc(l.action)}</span> ${esc(l.detail || "")}<small>${ago(l.created_at)}</small></div>`).join("")
+      : `<div class="muted">Nothing yet. He'll start within his online hours.</div>`;
+  };
+  loadLog();
+
+  qsa("[data-run]", view).forEach((b) => (b.onclick = async () => {
+    const what = b.dataset.run, old = b.innerHTML;
+    qsa("[data-run]", view).forEach((x) => (x.disabled = true));
+    b.textContent = what === "engage" ? "Browsing…" : "Finding & checking media…";
+    try {
+      const r = await botCall({ action: "run", id: bot.id, what: what === "engage" ? "engage" : "post", kind: what });
+      toast(what === "engage" ? `Reacted to ${r.reacted}, commented ${r.commented}` : "Posted!");
+    } catch (ex) { toast(ex.message); }
+    qsa("[data-run]", view).forEach((x) => (x.disabled = false)); b.innerHTML = old;
+    loadLog();
+  }));
+  qs("#del", view).onclick = async () => {
+    if (!(await confirmSheet(`Delete @${prof.username}? His posts, reels and comments are deleted too.`))) return;
+    try { await botCall({ action: "delete", id: bot.id }); toast("Bot deleted"); location.hash = "#/bots"; }
+    catch (ex) { toast(ex.message); }
+  };
+}
+
 // ---------- router ----------
 async function route() {
   while (layers.length) { const l = layers.pop(); l.nodes.forEach((n) => n.remove()); l.onClose?.(); }
@@ -718,6 +986,7 @@ async function route() {
   if (seg === "reels") return renderReels();
   if (seg === "new") return renderNew();
   if (seg === "admin") return renderAdmin();
+  if (seg === "bots") return renderBots(arg);
   if (seg === "u" && arg) return renderProfile(decodeURIComponent(arg));
   if (seg === "setup") { location.hash = "#/"; return; }
   return renderHome();

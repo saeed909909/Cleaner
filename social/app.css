@@ -206,3 +206,37 @@ body.reels-mode .nav { background: #000; }
   background: var(--surface-2); border: 1px solid var(--line); padding: 10px 16px; border-radius: 22px; z-index: 60;
   opacity: 0; transition: .25s; pointer-events: none; max-width: 90vw; text-align: center; }
 #toast.on { opacity: 1; transform: translateX(-50%); }
+
+/* AI members & bot studio */
+.ai-tag { display: inline-block; font-size: 10px; font-weight: 800; letter-spacing: .4px; padding: 1px 6px; margin-left: 6px;
+  border-radius: 8px; background: #3b2a5e; color: #d9ccff; vertical-align: middle; line-height: 1.5; }
+.row { display: flex; gap: 8px; align-items: center; }
+.row.wrap { flex-wrap: wrap; }
+.row .field { margin: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { padding: 7px 12px; border-radius: 18px; background: var(--surface-2); border: 1px solid var(--line); font-size: 13px; font-weight: 600; }
+.chip:active { border-color: var(--accent); }
+.chip.static { padding: 3px 9px; font-size: 12px; font-weight: 500; color: var(--muted); }
+.chips.small { margin: 8px 0; }
+.muted { color: var(--muted); }
+.small { font-size: 13px; }
+.draft { border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin: 10px 0; background: var(--surface-2); }
+.draft .row .btn { flex: 1; padding: 9px; }
+.lbl { display: block; font-size: 13px; color: var(--muted); margin: 4px 0 6px; font-weight: 600; }
+.slider { margin: 10px 0 14px; }
+.slider-top { display: flex; justify-content: space-between; font-weight: 600; margin-bottom: 4px; }
+.slider-top b { color: var(--accent-hi); }
+.slider-ends { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+input[type=range] { width: 100%; accent-color: var(--accent-hi); }
+.toggle { display: flex; gap: 10px; align-items: center; font-weight: 600; margin: 8px 0 2px; }
+.toggle input { width: 20px; height: 20px; accent-color: var(--accent-hi); }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--line); flex: none; }
+.dot.on { background: #3ddc84; box-shadow: 0 0 8px #3ddc84; }
+.bot-head { display: flex; gap: 14px; align-items: center; margin-bottom: 14px; }
+.log { padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; word-wrap: break-word; }
+.log:first-child { border-top: 0; }
+.log small { display: block; color: var(--muted); font-size: 12px; }
+.log-act { font-weight: 700; color: var(--accent-hi); text-transform: capitalize; }
+.log.bad .log-act { color: var(--danger); }
+.btn svg { width: 18px; height: 18px; }
+a.member { color: inherit; }
